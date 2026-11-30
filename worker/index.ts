@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { FEEDS, type NewsCategory } from './sources'
 import { ingestAll } from './ingest'
 import { translatePending } from './translation'
+import { createOriginalReport } from './fullArticle'
 
 interface Env {
   DB: D1Database
@@ -99,8 +100,34 @@ app.get('/api/articles',async c=>{
   return c.json({items:found.results??[],total:count?.total??0,page,limit,latest_update:last?.finished_at??null})
 })
 app.get('/api/articles/:slug',async c=>{
-  const item=await c.env.DB.prepare(`SELECT ${selectArticle()} FROM articles WHERE slug=? AND active=1 AND ${publicArticle()}`).bind(c.req.param('slug')).first()
+  const item=await c.env.DB.prepare(`SELECT ${selectArticle()},body_pt,body_rights,license_url FROM articles WHERE slug=? AND active=1 AND ${publicArticle()}`).bind(c.req.param('slug')).first()
   return item?c.json({item}):c.json(jsonError('Notícia não encontrada'),404)
+})
+app.post('/api/articles/:slug/read',async c=>{
+  const article=await c.env.DB.prepare(`SELECT id,COALESCE(title_pt,title) AS title,COALESCE(excerpt_pt,excerpt) AS excerpt,source_name,source_url,body_pt FROM articles WHERE slug=? AND active=1 AND ${publicArticle()}`)
+    .bind(c.req.param('slug')).first<{id:string;title:string;excerpt:string;source_name:string;source_url:string;body_pt:string|null}>()
+  if(!article)return c.json(jsonError('Notícia não encontrada'),404)
+  if(article.body_pt)return c.json({body_pt:article.body_pt})
+  const now=new Date().toISOString()
+  const retryBefore=new Date(Date.now()-3_600_000).toISOString()
+  const claimed=await c.env.DB.prepare('UPDATE articles SET body_requested_at=? WHERE id=? AND body_pt IS NULL AND (body_requested_at IS NULL OR body_requested_at<?)')
+    .bind(now,article.id,retryBefore).run()
+  if(!claimed.meta.changes)return c.json(jsonError('A leitura completa já está sendo preparada ou foi tentada recentemente'),429)
+  const date=dayInBrazil()
+  await c.env.DB.prepare('INSERT OR IGNORE INTO article_generation_quota(day,requested) VALUES (?,0)').bind(date).run()
+  const quota=await c.env.DB.prepare('UPDATE article_generation_quota SET requested=requested+1 WHERE day=? AND requested<40').bind(date).run()
+  if(!quota.meta.changes){
+    await c.env.DB.prepare('UPDATE articles SET body_requested_at=NULL WHERE id=? AND body_pt IS NULL').bind(article.id).run()
+    return c.json(jsonError('O limite diário de novas leituras completas foi atingido'),429)
+  }
+  try{
+    const body=await createOriginalReport(c.env.AI,article)
+    await c.env.DB.prepare("UPDATE articles SET body_pt=?,body_rights='synthesis' WHERE id=? AND body_pt IS NULL").bind(body,article.id).run()
+    return c.json({body_pt:body,body_rights:'synthesis'})
+  }catch(error){
+    console.error('Falha ao elaborar matéria original',article.id,error)
+    return c.json(jsonError('Não foi possível elaborar uma matéria confiável com as informações disponíveis na fonte. O resumo permanece disponível.'),422)
+  }
 })
 // Admin API: token stays server-side. Do not place it in the React bundle or public variables.
 app.use('/api/admin/*',async(c,next)=>{
@@ -114,9 +141,23 @@ app.use('/api/admin/*',async(c,next)=>{
   await next()
 })
 app.get('/api/admin/articles',async c=>{
-  const articles=await c.env.DB.prepare(`SELECT id,slug,COALESCE(title_pt,title) AS title,source_name,published_at,active FROM articles ORDER BY fetched_at DESC LIMIT 40`).all()
+  const articles=await c.env.DB.prepare(`SELECT id,slug,COALESCE(title_pt,title) AS title,source_name,published_at,active,body_pt IS NOT NULL AS has_full_text FROM articles ORDER BY fetched_at DESC LIMIT 40`).all()
   return c.json({items:articles.results??[]})
 })
+function fullTextInput(data:Record<string,unknown>) {
+  const body=String(data.body_pt??'').replace(/\r\n?/g,'\n').trim()
+  const rights=String(data.body_rights??'')
+  const rawLicense=String(data.license_url??'').trim()
+  if(!body)return {body:null,rights:null,licenseUrl:null,error:null}
+  if(body.length<500||body.length>30000)return {error:'O texto integral deve ter entre 500 e 30.000 caracteres'}
+  if(rights!=='original'&&rights!=='licensed')return {error:'Informe se o texto é original ou possui licença de republicação'}
+  let licenseUrl:string|null=null
+  if(rawLicense){
+    try {const url=new URL(rawLicense);if(!['http:','https:'].includes(url.protocol))throw Error();licenseUrl=url.href}
+    catch{return {error:'URL da licença inválida'}}
+  }
+  return {body,rights,licenseUrl,error:null}
+}
 app.post('/api/admin/refresh',async c=>{
   const outcome=await syncAndRefreshEdition(c.env.DB,c.env.AI)
   return c.json(outcome,outcome.feeds_ok?200:502)
@@ -139,11 +180,23 @@ app.post('/api/admin/articles',async c=>{
   if(title.length<12||excerpt.length<30||!sourceName||!CATEGORIES.has(category as NewsCategory)||Number.isNaN(Date.parse(date)))return c.json(jsonError('Campos obrigatórios inválidos'),400)
   const id=crypto.randomUUID(),slug=title.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,80)+'-'+id.slice(0,8)
   const picture=typeof data.image_url==='string'&&/^https?:\/\//.test(data.image_url)?data.image_url.slice(0,1200):null
+  const full=fullTextInput(data)
+  if(full.error)return c.json(jsonError(full.error),400)
   try {
-    await c.env.DB.prepare(`INSERT INTO articles(id,slug,title,excerpt,image_url,category,source_name,source_url,published_at,fetched_at,relevance_score,language) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(id,slug,title,excerpt,picture,category,sourceName,url,new Date(date).toISOString(),new Date().toISOString(),90,'pt').run()
+    await c.env.DB.prepare(`INSERT INTO articles(id,slug,title,excerpt,image_url,category,source_name,source_url,published_at,fetched_at,relevance_score,language,body_pt,body_rights,license_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(id,slug,title,excerpt,picture,category,sourceName,url,new Date(date).toISOString(),new Date().toISOString(),90,'pt',full.body,full.rights,full.licenseUrl).run()
     return c.json({success:true,slug},201)
   }catch{return c.json(jsonError('Notícia duplicada ou erro de banco'),409)}
+})
+app.patch('/api/admin/articles/:id/full-text',async c=>{
+  let data:Record<string,unknown>
+  try{data=await c.req.json()}catch{return c.json(jsonError('JSON inválido'),400)}
+  const full=fullTextInput(data)
+  if(full.error)return c.json(jsonError(full.error),400)
+  if(!full.body)return c.json(jsonError('Informe o texto integral'),400)
+  const result=await c.env.DB.prepare('UPDATE articles SET body_pt=?,body_rights=?,license_url=? WHERE id=? AND active=1')
+    .bind(full.body,full.rights,full.licenseUrl,c.req.param('id')).run()
+  return result.meta.changes?c.json({success:true}):c.json(jsonError('Notícia não encontrada'),404)
 })
 app.delete('/api/admin/articles/:id',async c=>{
   const result=await c.env.DB.prepare('UPDATE articles SET active=0 WHERE id=?').bind(c.req.param('id')).run()

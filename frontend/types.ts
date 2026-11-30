@@ -12,6 +12,9 @@ export type Article = {
   fetched_at: string
   relevance_score: number
   language: string
+  body_pt?: string | null
+  body_rights?: 'original' | 'licensed' | 'synthesis' | null
+  license_url?: string | null
 }
 export type ArticlesResponse = {
   items: Article[]

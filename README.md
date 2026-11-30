@@ -131,11 +131,13 @@ A URL será pública para você e sua sócia, de qualquer dispositivo. Não é n
 | GET | `/api/sources` | Feeds configurados (sem segredos) |
 | GET | `/api/edition` | Até cinco destaques do dia (prioriza cinco) |
 | GET | `/api/articles?q=&category=&page=&limit=` | Busca paginada |
-| GET | `/api/articles/:slug` | Resumo e dados da fonte |
+| GET | `/api/articles/:slug` | Resumo, fonte e texto integral quando disponível |
+| POST | `/api/articles/:slug/read` | Elaborar uma cobertura original em português com base em fatos públicos da fonte |
 | GET | `/api/admin/articles` | Gestão de publicações (Bearer) |
 | POST | `/api/admin/refresh` | Executar coleta manual (Bearer) |
 | POST | `/api/admin/translate` | Traduzir até oito matérias antigas por chamada (Bearer) |
 | POST | `/api/admin/articles` | Publicar uma notícia verificada (Bearer) |
+| PATCH | `/api/admin/articles/:id/full-text` | Publicar texto próprio ou autorizado numa notícia existente (Bearer) |
 | DELETE | `/api/admin/articles/:id` | Ocultar publicação (Bearer) |
 
 A autenticação administrativa é `Authorization: Bearer SUA_CHAVE`. Nunca coloque essa chave em variáveis `VITE_*`, repositórios públicos, logs ou código do front-end. Recomendam-se também restrições de acesso por Cloudflare Access/WAF se o portal for aberto ao público.
@@ -147,6 +149,12 @@ Edite `worker/sources.ts` para adicionar/remover feeds oficiais. O projeto come�
 Para priorizar categorias, ajuste `scoreOf` e `categoryOf` em `worker/ingest.ts`; para a diversidade da edição, altere `/api/edition` em `worker/index.ts`.
 
 **Uso de conteúdo de terceiros:** antes de monetizar o site, revisar os termos RSS e direitos autorais de cada publicação. Em particular, feeds de algumas organizações exigem licença para uso comercial. Mantenha sempre atribuição, link para a fonte original e evite copiar textos integrais ou republicar imagens sem permissão.
+
+### Leitura completa no portal
+
+Quando a fonte disponibiliza texto público suficiente, o botão **Ler matéria completa no GCL NEWS** produz sob demanda uma cobertura em português com redação própria. O modelo recebe o texto da fonte para identificar fatos e é instruído a não copiar frases, citações ou a estrutura do artigo. A resposta é rejeitada se estiver curta, incompleta, em outro idioma, trouxer números ausentes da fonte ou repetir muitos trechos literais. O conteúdo aprovado é guardado no D1 e reutilizado nas próximas leituras, com crédito e link para a fonte. Há limite de 40 novas gerações por dia e uma hora entre tentativas para o mesmo artigo.
+
+Se o site de origem não disponibilizar informação suficiente ou a validação falhar, o portal mantém o resumo e indica a fonte. Textos integrais próprios ou com autorização de republicação também podem ser publicados pelo painel editorial. Esse recurso não copia automaticamente a matéria original dos outros portais e não substitui revisão humana de fatos.
 
 ## Testes e comandos
 
