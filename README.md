@@ -152,7 +152,7 @@ Para priorizar categorias, ajuste `scoreOf` e `categoryOf` em `worker/ingest.ts`
 
 ### Leitura completa no portal
 
-Quando a fonte disponibiliza texto público suficiente, o botão **Ler matéria completa no GCL NEWS** produz sob demanda uma cobertura em português com redação própria. O modelo recebe o texto da fonte para identificar fatos e é instruído a não copiar frases, citações ou a estrutura do artigo. A resposta é rejeitada se estiver curta, incompleta, em outro idioma, trouxer números ausentes da fonte ou repetir muitos trechos literais. O conteúdo aprovado é guardado no D1 e reutilizado nas próximas leituras, com crédito e link para a fonte. Há limite de 40 novas gerações por dia e uma hora entre tentativas para o mesmo artigo.
+Quando a fonte disponibiliza texto público suficiente, o botão **Ler matéria completa no GCL NEWS** produz sob demanda uma cobertura em português com redação própria. Primeiro o modelo extrai fatos acompanhados de trechos de evidência presentes na fonte; depois escreve somente com esses fatos e passa por uma checagem adicional. A resposta é rejeitada se estiver incompleta, em outro idioma, trouxer números ausentes da fonte ou repetir muitos trechos literais. O conteúdo aprovado é guardado no D1 e reutilizado nas próximas leituras, com crédito e link para a fonte. Há limite de 40 novas gerações por dia e uma hora entre tentativas para o mesmo artigo.
 
 Se o site de origem não disponibilizar informação suficiente ou a validação falhar, o portal mantém o resumo e indica a fonte. Textos integrais próprios ou com autorização de republicação também podem ser publicados pelo painel editorial. Esse recurso não copia automaticamente a matéria original dos outros portais e não substitui revisão humana de fatos.
 

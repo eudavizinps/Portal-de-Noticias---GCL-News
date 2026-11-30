@@ -18,30 +18,46 @@ test('recusa página sem texto suficiente para elaborar uma matéria',()=>{
   assert.equal(extractArticleText('<article><p>Leia a matéria após assinar.</p></article>'),'')
 })
 
-test('gera cobertura em português a partir de texto público e guarda apenas a redação nova',async()=>{
+function articleSource(text){
+  return `<script type="application/ld+json">${JSON.stringify({articleBody:text})}</script>`
+}
+
+test('publica uma cobertura apenas quando os fatos têm evidência e o texto passa na checagem',async()=>{
   const previous=globalThis.fetch
-  const source='A fonte descreve o lançamento de um produto tecnológico, informa a data de disponibilidade e detalha limitações para o público brasileiro. '.repeat(18)
-  globalThis.fetch=async()=>new Response(`<script type="application/ld+json">${JSON.stringify({articleBody:source})}</script>`,{headers:{'content-type':'text/html'}})
-  const paragraph='A publicação apresenta uma novidade tecnológica e explica como ela pode afetar o uso do serviço. O relato informa que alguns recursos dependem de disponibilidade e que ainda existem limitações para parte do público. '
-  const paragraphs=Array.from({length:5},()=>`${paragraph} A cobertura explica outro aspecto do anúncio sem reproduzir a redação original.`)
-  const ai={run:async()=>({response:JSON.stringify({paragraphs})})}
+  const source='A empresa lançou uma atualização do serviço para clientes no Brasil. O recurso estará disponível gradualmente para contas elegíveis. A versão inicial não inclui integração com sistemas antigos. '.repeat(10)
+  globalThis.fetch=async()=>new Response(articleSource(source),{headers:{'content-type':'text/html'}})
+  const facts=[
+    {claim:'A empresa lançou uma atualização do serviço para clientes no Brasil.',evidence:'A empresa lançou uma atualização do serviço para clientes no Brasil.'},
+    {claim:'O recurso será liberado gradualmente para contas elegíveis.',evidence:'O recurso estará disponível gradualmente para contas elegíveis.'},
+    {claim:'A versão inicial não inclui integração com sistemas antigos.',evidence:'A versão inicial não inclui integração com sistemas antigos.'},
+  ]
+  const paragraph='Uma atualização do serviço foi anunciada para clientes brasileiros, mas o acesso ocorrerá de forma gradual. A liberação depende de elegibilidade, conforme informado pela empresa. '
+  const paragraphs=[paragraph+' A atualização está direcionada a contas que atendam às condições de acesso.',paragraph+' A versão inicial não traz integração com sistemas antigos.']
+  let calls=0
+  const ai={run:async()=>({response:++calls===1?{facts}:calls===2?{paragraphs}:{supported:true,unsupported:[]}})}
   try{
-    const result=await createOriginalReport(ai,{title:'Empresa anuncia atualização de produto',excerpt:'A fonte publicou detalhes sobre uma atualização.',source_name:'Fonte de teste',source_url:'https://example.com/artigo'})
-    assert.equal(result.split('\n\n').length,5)
-    assert.ok(result.length>=1200)
+    const body=await createOriginalReport(ai,{title:'Empresa atualiza serviço',excerpt:'A empresa anunciou mudanças.',source_name:'Fonte de teste',source_url:'https://example.com/artigo'})
+    assert.equal(calls,3)
+    assert.equal(body.split('\n\n').length,2)
+    assert.ok(body.includes('versão inicial'))
   }finally{globalThis.fetch=previous}
 })
 
-test('reescreve um rascunho que copiou trechos longos da fonte',async()=>{
+test('recusa uma cobertura com afirmação sem suporte mesmo após a redação',async()=>{
   const previous=globalThis.fetch
-  const source='A fonte informa que o serviço recebeu atualizações e explica as condições de acesso para o público brasileiro. '.repeat(20)
-  globalThis.fetch=async()=>new Response(`<script type="application/ld+json">${JSON.stringify({articleBody:source})}</script>`,{headers:{'content-type':'text/html'}})
-  const original='O serviço ganhou novidades, segundo o anúncio, e a disponibilidade depende das condições de acesso descritas para o público brasileiro. A cobertura destaca o funcionamento informado e os limites divulgados pela empresa. '
+  const source='A empresa lançou uma atualização do serviço para clientes no Brasil. O recurso estará disponível gradualmente para contas elegíveis. A versão inicial não inclui integração com sistemas antigos. '.repeat(10)
+  globalThis.fetch=async()=>new Response(articleSource(source),{headers:{'content-type':'text/html'}})
+  const facts=[
+    {claim:'A empresa lançou uma atualização do serviço para clientes no Brasil.',evidence:'A empresa lançou uma atualização do serviço para clientes no Brasil.'},
+    {claim:'O recurso será liberado gradualmente para contas elegíveis.',evidence:'O recurso estará disponível gradualmente para contas elegíveis.'},
+    {claim:'A versão inicial não inclui integração com sistemas antigos.',evidence:'A versão inicial não inclui integração com sistemas antigos.'},
+  ]
+  const invented='A empresa planeja investir em novas integrações no próximo ano, segundo informações atribuídas a seus representantes. Essa decisão deve ampliar o acesso a sistemas antigos e acelerar os planos de expansão da plataforma. '
+  const paragraphs=[invented+invented,invented+invented]
   let calls=0
-  const ai={run:async()=>({response:JSON.stringify({paragraphs:++calls===1?Array(5).fill(source.slice(0,260)):Array(5).fill(original+' O texto evita reproduzir a construção da reportagem de origem.')})})}
+  const ai={run:async()=>({response:++calls===1?{facts}:calls===2?{paragraphs}:{supported:false,unsupported:['Plano de novas integrações não aparece na fonte.']}})}
   try{
-    const result=await createOriginalReport(ai,{title:'Serviço recebe atualização',excerpt:'A fonte descreve mudanças no serviço.',source_name:'Fonte de teste',source_url:'https://example.com/artigo'})
-    assert.equal(calls,2)
-    assert.ok(result.includes('O serviço ganhou novidades'))
+    await assert.rejects(createOriginalReport(ai,{title:'Empresa atualiza serviço',excerpt:'A empresa anunciou mudanças.',source_name:'Fonte de teste',source_url:'https://example.com/artigo'}),/sem suporte/)
+    assert.equal(calls,3)
   }finally{globalThis.fetch=previous}
 })
