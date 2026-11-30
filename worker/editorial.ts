@@ -44,6 +44,10 @@ export function cleanExcerpt(value: unknown, title: string): string {
   if (text.toLocaleLowerCase('pt-BR').startsWith(title.toLocaleLowerCase('pt-BR'))) {
     text = text.slice(title.length).replace(/^[\s:–—-]+/, '')
   }
+  if (text.length > title.length + 30 && text.toLocaleLowerCase('pt-BR').endsWith(` ${title}`.toLocaleLowerCase('pt-BR'))) {
+    text = text.slice(0, -title.length).trim()
+    if (text && !/[.!?…]$/.test(text)) text += '.'
+  }
   if (/(?:\.{2,}|…)\s*$/.test(text)) {
     text = text.replace(/(?:\.{2,}|…)\s*$/, '').trim()
     const lastSentence = Math.max(text.lastIndexOf('. '), text.lastIndexOf('? '), text.lastIndexOf('! '))

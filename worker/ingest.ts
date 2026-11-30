@@ -31,7 +31,7 @@ function imageLink(item: any): string | null {
 
 function categoryOf(title: string, excerpt: string, fallback: NewsCategory): NewsCategory {
   const t = `${title} ${excerpt}`.toLowerCase()
-  if (/ransomware|vulnerab|breach|hack(?:ed|ing)?|cyber|malware|security flaw|cve-|data leak|phishing|ciberseguran|vazamento|ataque hacker|falha critica/.test(t)) return 'ciberseguranca'
+  if (/ransomware|vulnerab|breach|hack(?:ed|ing)?|\bcyber(?!\s+monday)\b|malware|security flaw|cve-|data leak|phishing|ciberseguran|vazamento|ataque hacker|falha critica/.test(t)) return 'ciberseguranca'
   if (/typescript|javascript|github|gitlab|python|react\b|developer|programming|api\b|webhook|open source|linux kernel|desenvolviment|programa[cç][aã]o|c[oó]digo-fonte|c[oó]digo aberto/.test(t)) return 'programacao'
   if (/\bai\b|artificial intelligence|llm|machine learning|model release|gemini|openai|claude|anthropic|agentic|agent |intelig[eê]ncia artificial|agentes inteligentes|modelo de ia/i.test(t)) return 'ia'
   return fallback

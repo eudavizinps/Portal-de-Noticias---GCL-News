@@ -23,6 +23,7 @@ test('remove atribuição automática e repetição do título no resumo', () =>
   assert.equal(editorial.cleanExcerpt('Resumo claro. O post Título apareceu primeiro em Olhar Digital .', 'Título'), 'Resumo claro.')
   assert.equal(editorial.cleanExcerpt('Título A notícia foi publicada hoje.', 'Título'), 'A notícia foi publicada hoje.')
   assert.equal(editorial.cleanExcerpt('The tool now supports teams. Another sentence was cut… The post Example appeared first on The Blog .', 'Example'), 'The tool now supports teams.')
+  assert.equal(editorial.cleanExcerpt('O celular recebeu desconto hoje Cyber Monday: oferta de celular', 'Cyber Monday: oferta de celular'), 'O celular recebeu desconto hoje.')
 })
 
 test('bloqueia anúncios estrangeiros e preserva matérias em português', () => {
