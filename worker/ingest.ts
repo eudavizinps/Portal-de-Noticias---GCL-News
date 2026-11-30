@@ -1,6 +1,7 @@
 import { XMLParser } from 'fast-xml-parser'
 import { FEEDS, type Feed, type NewsCategory } from './sources'
 import { translateEnglish, type Translation } from './translation'
+import { cleanExcerpt, cleanText, isPublishablePortuguese, isReadableTranslation } from './editorial'
 
 export interface NewsRow {
   id: string; slug: string; title: string; excerpt: string; image_url: string | null;
@@ -9,16 +10,6 @@ export interface NewsRow {
 }
 
 const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', trimValues: true, processEntities: true })
-const entities: Record<string,string> = { amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',mdash:'—',ndash:'–',hellip:'…',rsquo:'’',lsquo:'‘',rdquo:'”',ldquo:'“' }
-const plain = (raw: unknown) => String(raw ?? '')
-  .replace(/<!\[CDATA\[|\]\]>/g, '')
-  .replace(/<\/?(?:p|div|br|li|h\d)[^>]*>/gi, ' ')
-  .replace(/<[^>]*>/g, ' ')
-  .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (_m,e: string) => {
-    if (e[0] === '#') { const x = Number.parseInt(e.startsWith('#x') ? e.slice(2) : e.slice(1), e.startsWith('#x') ? 16 : 10); return x>0 && x<=0x10ffff ? String.fromCodePoint(x) : ' ' }
-    return entities[e.toLowerCase()] ?? ' '
-  })
-  .replace(/\s+/g, ' ').trim()
 const list = <T>(val: T | T[] | undefined | null): T[] => val == null ? [] : Array.isArray(val) ? val : [val]
 const field = (value: unknown): string => typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 
@@ -85,11 +76,12 @@ export async function fetchFeed(feed: Feed): Promise<NewsRow[]> {
     let url: string
     try {const u=new URL(field(link)); if(u.protocol!=='https:' && u.protocol!=='http:')continue;url=u.href}
     catch {continue}
-    const title=plain(item.title?.['#text'] ?? item.title).slice(0,220)
+    const title=cleanText(item.title?.['#text'] ?? item.title).slice(0,220)
     const pub = dateISO(field(item.pubDate ?? item.published ?? item.updated ?? item['dc:date']))
     if (!title || !pub || Date.parse(pub)<minimum || Date.parse(pub)>Date.now()+3600000) continue
-    const excerpt=plain(item.description ?? item.summary?.['#text'] ?? item.summary ?? item['content:encoded'] ?? item.content?.['#text'] ?? item.content).slice(0,480)
+    const excerpt=cleanExcerpt(item.description ?? item.summary?.['#text'] ?? item.summary ?? item['content:encoded'] ?? item.content?.['#text'] ?? item.content, title)
     if (!excerpt) continue
+    if (feed.language==='pt' && !isPublishablePortuguese(title,excerpt,feed.name)) continue
     const id=await hash(url)
     const category=categoryOf(title,excerpt,feed.category)
     rows.push({id,slug:`${slugify(title)}-${id.slice(0,7)}`,title,excerpt,image_url:imageLink(item),category,
@@ -125,7 +117,10 @@ export async function ingestAll(db: D1Database, ai: Ai): Promise<{imported:numbe
       if(old?.title===row.title && old.excerpt===row.excerpt && old.title_pt && old.excerpt_pt) {
         translation={title_pt:old.title_pt,excerpt_pt:old.excerpt_pt}
       } else {
-        try { translation=await translateEnglish(ai,row.title,row.excerpt) }
+        try {
+          translation=await translateEnglish(ai,row.title,row.excerpt)
+          if(!isReadableTranslation(translation.title_pt,translation.excerpt_pt)) throw new Error('Tradução não passou na validação de idioma')
+        }
         catch(error) { details.push(`${source.name}: tradução indisponível para ${row.source_url}: ${String(error).slice(0,100)}`);return null }
       }
       return { ...row, ...translation }
@@ -139,7 +134,11 @@ export async function ingestAll(db: D1Database, ai: Ai): Promise<{imported:numbe
         ON CONFLICT(source_url) DO UPDATE SET
         title=excluded.title,excerpt=excluded.excerpt,image_url=COALESCE(excluded.image_url,articles.image_url),
         fetched_at=excluded.fetched_at,relevance_score=excluded.relevance_score,category=excluded.category,
-        title_pt=excluded.title_pt,excerpt_pt=excluded.excerpt_pt,translation_attempts=0`)
+        title_pt=CASE WHEN excluded.title=articles.title AND excluded.excerpt=articles.excerpt
+          THEN COALESCE(articles.title_pt,excluded.title_pt) ELSE excluded.title_pt END,
+        excerpt_pt=CASE WHEN excluded.title=articles.title AND excluded.excerpt=articles.excerpt
+          THEN COALESCE(articles.excerpt_pt,excluded.excerpt_pt) ELSE excluded.excerpt_pt END,
+        translation_attempts=0`)
         .bind(r.id,r.slug,r.title,r.excerpt,r.image_url,r.category,r.source_name,r.source_url,r.published_at,r.fetched_at,r.relevance_score,r.language,r.title_pt,r.excerpt_pt))
       try { await db.batch(stmts); imported+=publishable.length }
       catch(err) {feeds_failed++;details.push(`${source.name}: database write failed: ${String(err).slice(0,80)}`)}

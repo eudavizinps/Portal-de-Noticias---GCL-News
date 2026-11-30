@@ -18,8 +18,8 @@ const dayInBrazil=()=> {
   return `${read('year')}-${read('month')}-${read('day')}`
 }
 const publicArticle=(prefix='')=>`(${prefix}language!='en' OR (${prefix}title_pt IS NOT NULL AND ${prefix}excerpt_pt IS NOT NULL))`
-const displayTitle=(prefix='')=>`CASE WHEN ${prefix}language='en' THEN ${prefix}title_pt ELSE ${prefix}title END`
-const displayExcerpt=(prefix='')=>`CASE WHEN ${prefix}language='en' THEN ${prefix}excerpt_pt ELSE ${prefix}excerpt END`
+const displayTitle=(prefix='')=>`COALESCE(${prefix}title_pt,${prefix}title)`
+const displayExcerpt=(prefix='')=>`COALESCE(${prefix}excerpt_pt,${prefix}excerpt)`
 const selectArticle=(prefix='')=>`${prefix}id,${prefix}slug,${displayTitle(prefix)} AS title,${displayExcerpt(prefix)} AS excerpt,${prefix}image_url,${prefix}category,${prefix}source_name,${prefix}source_url,${prefix}published_at,${prefix}fetched_at,${prefix}relevance_score,${prefix}language`
 async function syncAndRefreshEdition(db:D1Database,ai:Ai) {
   const outcome=await ingestAll(db,ai)
