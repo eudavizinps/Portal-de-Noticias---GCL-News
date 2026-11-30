@@ -18,6 +18,12 @@ test('recusa página sem texto suficiente para elaborar uma matéria',()=>{
   assert.equal(extractArticleText('<article><p>Leia a matéria após assinar.</p></article>'),'')
 })
 
+test('encontra o texto quando o cabeçalho e a matéria usam artigos separados',()=>{
+  const body='A empresa anunciou uma parceria para distribuir notícias em seu assistente virtual. '.repeat(20)
+  const html=`<article class="article-header"><h1>Notícia</h1><p>Publicado hoje</p></article><article class="article-content"><figure><figcaption>Legenda da imagem</figcaption></figure><details><p>Resumo automático</p></details><p>${body}</p></article>`
+  assert.equal(extractArticleText(html),body.trim())
+})
+
 function articleSource(text){
   return `<script type="application/ld+json">${JSON.stringify({articleBody:text})}</script>`
 }

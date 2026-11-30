@@ -18,9 +18,14 @@ export function extractArticleText(html: string): string {
       if (body.length >= 1_200) return cleanText(body).slice(0, 18_000)
     } catch { /* Other structured data may be malformed. */ }
   }
-  const article = html.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i)?.[1] ?? ''
-  const text = cleanText(article.replace(/<(?:script|style|nav|aside|footer|form)\b[^>]*>[\s\S]*?<\/\s*(?:script|style|nav|aside|footer|form)\s*>/gi, ' '))
-  return text.length >= 1_200 ? text.slice(0, 18_000) : ''
+  // Several publishers render a short header in one <article> and the story
+  // in a second one. The first match can contain only a title and byline.
+  const candidates = [...html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)]
+    .map(match => match[1].split(/<div\b[^>]*class=["'][^"']*(?:single-post-relateds|related-articles|related-posts)[^"']*["'][^>]*>/i)[0])
+    .map(markup => cleanText(markup.replace(/<(?:script|style|nav|aside|footer|form|figure|details)\b[^>]*>[\s\S]*?<\/\s*(?:script|style|nav|aside|footer|form|figure|details)\s*>/gi, ' ')))
+    .filter(text => text.length >= 1_200)
+  const text = candidates.sort((a, b) => b.length - a.length)[0] ?? ''
+  return text.slice(0, 18_000)
 }
 
 async function fetchPublicArticle(url: string): Promise<string> {
