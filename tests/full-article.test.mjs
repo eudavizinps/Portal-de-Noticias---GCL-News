@@ -67,3 +67,18 @@ test('recusa uma cobertura com afirmação sem suporte mesmo após a redação',
     assert.equal(calls,3)
   }finally{globalThis.fetch=previous}
 })
+
+test('tenta nova redação quando o rascunho repete frases da fonte',async()=>{
+  const previous=globalThis.fetch
+  const source='A empresa anunciou uma nova parceria para incluir notícias no assistente virtual e responder perguntas dos usuários com informações de veículos participantes. '.repeat(12)
+  globalThis.fetch=async()=>new Response(articleSource(source),{headers:{'content-type':'text/html'}})
+  const facts=Array.from({length:3},()=>({claim:'A empresa anunciou uma parceria para incluir notícias no assistente virtual.',evidence:'A empresa anunciou uma nova parceria para incluir notícias no assistente virtual'}))
+  const revised='Uma parceria foi anunciada para integrar informações jornalísticas a um assistente virtual. A iniciativa envolve publicações participantes e busca responder às perguntas feitas por usuários. '
+  let calls=0
+  const ai={run:async()=>({response:++calls===1?{facts}:calls===2?{paragraphs:[source,source]}:calls===3?{paragraphs:[revised.repeat(2),revised.repeat(2)]}:{supported:true,unsupported:[]}})}
+  try{
+    const body=await createOriginalReport(ai,{title:'Parceria para notícias em assistente virtual',excerpt:'Uma parceria foi anunciada.',source_name:'Fonte de teste',source_url:'https://example.com/artigo'})
+    assert.equal(calls,4)
+    assert.ok(body.startsWith('Uma parceria foi anunciada'))
+  }finally{globalThis.fetch=previous}
+})
