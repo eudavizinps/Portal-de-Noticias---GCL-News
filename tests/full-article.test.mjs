@@ -31,3 +31,17 @@ test('gera cobertura em português a partir de texto público e guarda apenas a 
     assert.ok(result.length>=1200)
   }finally{globalThis.fetch=previous}
 })
+
+test('reescreve um rascunho que copiou trechos longos da fonte',async()=>{
+  const previous=globalThis.fetch
+  const source='A fonte informa que o serviço recebeu atualizações e explica as condições de acesso para o público brasileiro. '.repeat(20)
+  globalThis.fetch=async()=>new Response(`<script type="application/ld+json">${JSON.stringify({articleBody:source})}</script>`,{headers:{'content-type':'text/html'}})
+  const original='O serviço ganhou novidades, segundo o anúncio, e a disponibilidade depende das condições de acesso descritas para o público brasileiro. A cobertura destaca o funcionamento informado e os limites divulgados pela empresa. '
+  let calls=0
+  const ai={run:async()=>({response:JSON.stringify({paragraphs:++calls===1?Array(5).fill(source.slice(0,260)):Array(5).fill(original+' O texto evita reproduzir a construção da reportagem de origem.')})})}
+  try{
+    const result=await createOriginalReport(ai,{title:'Serviço recebe atualização',excerpt:'A fonte descreve mudanças no serviço.',source_name:'Fonte de teste',source_url:'https://example.com/artigo'})
+    assert.equal(calls,2)
+    assert.ok(result.includes('O serviço ganhou novidades'))
+  }finally{globalThis.fetch=previous}
+})
