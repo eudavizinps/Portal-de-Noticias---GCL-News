@@ -234,3 +234,87 @@ body{background:var(--bg)}
   .home-tile-image{height:82px}
   .home-tile h3{font-size:15px}
 }
+
+/* Refinamento visual: só aparência, sem mexer nos breakpoints acima. */
+body,:root[data-theme='dark'] body{background:radial-gradient(1100px 420px at 50% -80px,var(--purpleSoft),transparent) no-repeat var(--bg)}
+.app-shell{background:transparent}
+.site-header{background:color-mix(in srgb,var(--panel) 82%,transparent);backdrop-filter:blur(14px)}
+.site-header:before{content:'';display:block;height:3px;background:linear-gradient(90deg,#4b1d95,var(--purple2),#d337a5)}
+.header-inline-search,.mobile-search{border-radius:30px;transition:border-color .2s,box-shadow .2s}
+.header-inline-search:focus-within,.mobile-search:focus-within{border-color:var(--purple);box-shadow:0 0 0 3px var(--purpleSoft)}
+.header-icon{border-radius:50%}
+
+.hero-section,.featured-story,.home-tile,.home-rail-panel,.market-card{border-radius:16px}
+.hero-section{box-shadow:var(--shadow)}
+.hero-topline .cat-label,.hero-cta .primary-btn{border-radius:30px}
+.hero-cta .primary-btn{background:linear-gradient(135deg,var(--purple2),#a63bb8)}
+.hero-save{border-radius:50%}
+.hero-progress button{transition:width .25s}
+.hero-progress button.on{width:26px;border-radius:8px;background:#cc9cff}
+
+.featured-story,.home-tile,.market-card{box-shadow:0 2px 8px rgba(47,18,93,.05);transition:transform .2s,box-shadow .2s,border-color .2s}
+.featured-story:hover,.home-tile:hover,.market-card:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:var(--purple)}
+.home-tile-image img{transition:transform .35s}
+.home-article-grid>.empty-state{grid-column:1/-1;min-height:220px}
+
+.home-rail-panel{box-shadow:0 4px 18px rgba(47,18,93,.06)}
+.home-rail-panel h2{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.trending-panel li>span{background:linear-gradient(135deg,var(--purple2),#b83fb0);color:#fff;border-radius:50%;font-size:14px}
+.trending-panel li a,.updates-panel li a{transition:color .2s}
+.trending-panel li a:hover,.updates-panel li a:hover{color:var(--purple)}
+.topic-chip,.category-chip,.market-tabs button{transition:border-color .2s,transform .2s}
+.topic-chip:hover,.category-chip:hover,.market-tabs button:hover{border-color:var(--purple);transform:translateY(-1px)}
+.home-all-link a{padding:12px 24px;border:1px solid var(--line);border-radius:30px;background:var(--panel)}
+.home-all-link a:hover{border-color:var(--purple)}
+.sync-status.demo .pulse-dot{background:#d9a441;box-shadow:0 0 0 4px rgba(217,164,65,.18)}
+.market-panel h2{margin-bottom:10px}
+
+.footer{background:linear-gradient(135deg,#190f2b,#2d1748);margin-top:auto}
+.footer .container{flex-wrap:wrap;padding:14px 0}
+.footer-top{display:flex;flex:1;justify-content:space-between;flex-wrap:wrap}
+.footer-top>div:first-child{flex-direction:row;align-items:center}
+.footer .brand-copy b{color:#fff}
+.footer .brand-copy b span{color:#cc9cff}
+.footer-top>div>a:not(.brand):hover{color:#cc9cff}
+.footer-bottom{font-size:12px}
+@media(max-width:700px){.footer-top>div:first-child{flex-wrap:wrap}.home-tile{border-radius:0}.home-tile:hover{transform:none;box-shadow:none}}
+/* Etiquetas legíveis no tema claro (as cores originais foram feitas para fundo escuro). :where mantém o destaque do hero. */
+:where(:root[data-theme='light']) .cat-ciberseguranca{color:#a8243f}
+:where(:root[data-theme='light']) .cat-ia{color:#5b2bbd}
+:where(:root[data-theme='light']) .cat-programacao{color:#0b6683}
+:where(:root[data-theme='light']) .cat-negocios{color:#96500f}
+:where(:root[data-theme='light']) .cat-economia{color:#1f6b42}
+:where(:root[data-theme='light']) .cat-internacional{color:#8a4f1d}
+:where(:root[data-theme='light']) .cat-tecnologia{color:#3446a8}
+
+/* Cara de portal de notícias: topo escuro, faixa de últimas, manchetes serifadas. */
+:root{--headline:'Source Serif 4',Georgia,serif;--live:#d11f3a}
+.site-header:before{background:linear-gradient(90deg,var(--live),#d337a5,var(--purple2))}
+.header-inner{--text:#fff;--muted:#b9aecd;--panel2:rgba(255,255,255,.09);--line:rgba(255,255,255,.14);--purple:#cc9cff;--purpleSoft:rgba(204,156,255,.16);color:#fff}
+.site-header{background:#160e26;border-bottom-color:#2f2147}
+.header-inner .brand-copy b{color:#fff}
+.header-inner .brand-copy b span{color:#cc9cff}
+@media(min-width:1261px){
+  .header-inner{flex-wrap:wrap;row-gap:10px;padding-top:12px}
+  .header-actions{margin-left:auto}
+  .desktop-nav{order:3;width:100%;margin:0;gap:28px;border-top:1px solid var(--line)}
+  .desktop-nav .nav-link{padding:13px 0;text-transform:uppercase;letter-spacing:.05em;font-size:13px}
+  .header-inline-search{width:320px}
+}
+.ticker{display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.ticker>b{display:flex;align-items:center;gap:8px;padding:0 16px;background:var(--live);color:#fff;font-size:12px;letter-spacing:.1em;text-transform:uppercase}
+.ticker>b span{width:7px;height:7px;border-radius:50%;background:#fff}
+.ticker ul{display:flex;min-width:0;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--muted) transparent;list-style:none;margin:0;padding:0}
+.ticker li{flex:0 0 auto;border-right:1px solid var(--line)}
+.ticker a{display:block;max-width:min(440px,70vw);padding:12px 18px;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ticker a:hover{color:var(--purple)}
+.ticker a:focus-visible{outline-offset:-3px}
+.today:first-letter{text-transform:uppercase}
+.section-label,.home-rail-panel h2{font-family:var(--headline);letter-spacing:0}
+.section-label{display:flex;align-items:center;gap:10px;font-size:24px;margin:0 0 16px;padding-top:16px;border-top:2px solid var(--text)}
+.section-label:before{content:'';width:6px;height:22px;background:var(--live)}
+.hero-bottom h1,.featured-story h3,.home-tile h3,.news-card h3,.story-heading h1,.page-top h1{font-family:var(--headline);letter-spacing:-.01em}
+.hero-bottom h1{font-weight:700}
+.home-tile h3{font-size:18px;line-height:1.28;min-height:69px}
+.featured-story h3{font-size:15px}
+@media(max-width:700px){.home-tile h3{font-size:16px;min-height:0}}

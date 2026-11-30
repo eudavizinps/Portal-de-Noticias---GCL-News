@@ -3,7 +3,7 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate, useParams } fro
 import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, CloudDownload, ExternalLink, Globe2, LayoutDashboard, Menu, Moon, Newspaper, Search, ShieldCheck, SlidersHorizontal, Sparkles, Sun, TrendingUp, X } from 'lucide-react'
 import type { Article, ArticlesResponse, NewsCategory } from './types'
 import { CATEGORY_LABELS, isNewsCategory } from './types'
-import { formatDate, formatSync, impactFor, priorities } from './utils'
+import { formatDate, formatNow, formatSync, impactFor, priorities } from './utils'
 import { useArticle, useNews } from './hooks/useNews'
 import { demoArticles } from './data/demo'
 import ArticleImage from './components/ArticleImage'
@@ -128,13 +128,15 @@ function HomePage({bookmarks}:{bookmarks:Bookmarks}){
   const trending=[...archive].sort((a,b)=>b.relevance_score-a.relevance_score).slice(0,5)
   const topics:[string,string,React.ReactNode][]=[['Todos','/explorar',null],['IA','/explorar?categoria=ia',<Sparkles size={15}/>],['Programação','/explorar?categoria=programacao',<span className="topic-braces">{'{ }'}</span>],['APIs','/explorar?q=API',<LayoutDashboard size={15}/>],['Negócios','/explorar?categoria=negocios',<Bookmark size={15}/>],['Economia','/explorar?categoria=economia',<TrendingUp size={15}/>],['Cibersegurança','/explorar?categoria=ciberseguranca',<ShieldCheck size={15}/>]]
   return <div className="container home-wrap">
-    <div className="home-status"><span>{total?`${total} notícias em tecnologia, IA e negócios`:'Notícias em tecnologia, IA e negócios'}</span><StatusBadge lastSync={lastSync} isDemo={isDemo}/></div>
+    {archive.length>0&&<nav className="ticker" aria-label="Últimas notícias"><b><span aria-hidden="true"/>Últimas</b><ul>{archive.slice(0,6).map(a=><li key={a.id}><Link to={`/noticia/${a.slug}`}>{a.title}</Link></li>)}</ul></nav>}
+    <div className="home-status"><span><span className="today">{formatNow()}</span>{total?` · ${total} notícias`:''}</span><StatusBadge lastSync={lastSync} isDemo={isDemo}/></div>
     {loading?<div className="skeleton hero-skeleton"/>:error?<Empty title="Notícias temporariamente indisponíveis" desc={error} action={<button className="primary-btn" onClick={refresh}>Tentar novamente</button>}/>:<>
       <div className="home-lead">
         <div className="lead-main">
           <Hero items={top.slice(0,3)} bookmarks={bookmarks}/>
           <div className="featured-rail">{featured.map(a=><Link className="featured-story" to={`/noticia/${a.slug}`} key={a.id}><ArticleImage article={a}/><div><span className={`cat-label cat-${a.category}`}>{CATEGORY_LABELS[a.category]}</span><h3>{a.title}</h3></div></Link>)}</div>
           <div className="topic-row"><b>Explorar por tema:</b><div>{topics.map(([label,to,icon],i)=><Link key={label} className={i===0?'topic-chip active':'topic-chip'} to={to}>{icon}{label}</Link>)}</div></div>
+          <h2 className="section-label">Mais notícias</h2>
           <div className="home-article-grid">{tiles.length?tiles.map(a=><HomeTile key={a.id} article={a}/>):<Empty title="Ainda sem notícias" desc="As matérias aparecerão após a sincronização das fontes."/>}</div>
         </div>
         <div className="lead-side"><HomeSidebar trending={trending} latest={archive}/><div className="home-content-side"><MarketPanel/></div></div>
