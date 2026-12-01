@@ -150,11 +150,11 @@ Para priorizar categorias, ajuste `scoreOf` e `categoryOf` em `worker/ingest.ts`
 
 **Uso de conteúdo de terceiros:** antes de monetizar o site, revisar os termos RSS e direitos autorais de cada publicação. Em particular, feeds de algumas organizações exigem licença para uso comercial. Mantenha sempre atribuição, link para a fonte original e evite copiar textos integrais ou republicar imagens sem permissão.
 
-### Leitura completa no portal
+### Resumo detalhado no portal
 
-Quando a fonte disponibiliza texto público suficiente, o botão **Ler matéria completa no GCL NEWS** produz sob demanda uma cobertura em português com redação própria. Primeiro o modelo extrai fatos acompanhados de trechos de evidência presentes na fonte; depois escreve somente com esses fatos e passa por uma checagem adicional. A resposta é rejeitada se estiver incompleta, em outro idioma, trouxer números ausentes da fonte ou repetir muitos trechos literais. O conteúdo aprovado é guardado no D1 e reutilizado nas próximas leituras, com crédito e link para a fonte. Há limite de 40 novas gerações por dia e uma hora entre tentativas para o mesmo artigo.
+Ao abrir uma notícia, o portal lê a página pública da fonte e gera por IA um resumo detalhado em português, com redação própria, seguido do botão para a matéria completa no site original. O resumo é recusado (com uma segunda tentativa) se estiver incompleto, em outro idioma, trouxer números ausentes da fonte ou repetir muitos trechos literais. Não há checagem humana nem verificação fato a fato. O texto aprovado fica no D1. A cada coleta de hora em hora, a notícia mais nova ainda sem resumo também é processada. Há limite de 40 gerações por dia (`DAILY_SUMMARY_LIMIT` em `worker/index.ts`) e uma hora entre tentativas para o mesmo artigo.
 
-Se o site de origem não disponibilizar informação suficiente ou a validação falhar, o portal mantém o resumo e indica a fonte. Textos integrais próprios ou com autorização de republicação também podem ser publicados pelo painel editorial. Esse recurso não copia automaticamente a matéria original dos outros portais e não substitui revisão humana de fatos.
+Se a fonte bloquear a leitura ou não houver texto suficiente, o portal mantém o resumo curto do feed e o link. Textos integrais próprios ou com autorização podem ser publicados pelo painel editorial.
 
 ## Testes e comandos
 

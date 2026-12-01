@@ -28,6 +28,37 @@ async function syncAndRefreshEdition(db:D1Database,ai:Ai) {
   if(outcome.feeds_ok || translations.translated) await db.prepare('DELETE FROM edition_items WHERE edition_date=?').bind(dayInBrazil()).run()
   return {...outcome,translations}
 }
+const DAILY_SUMMARY_LIMIT=40
+type SummaryTarget={id:string;title:string;excerpt:string;source_name:string;source_url:string}
+const summaryColumns='id,COALESCE(title_pt,title) AS title,COALESCE(excerpt_pt,excerpt) AS excerpt,source_name,source_url'
+// Reading and the hourly job share the same lock and daily quota.
+async function summarize(db:D1Database,ai:Ai,article:SummaryTarget):Promise<{body:string}|{error:string;status:422|429}> {
+  const now=new Date().toISOString()
+  const retryBefore=new Date(Date.now()-3_600_000).toISOString()
+  const claimed=await db.prepare('UPDATE articles SET body_requested_at=? WHERE id=? AND body_pt IS NULL AND (body_requested_at IS NULL OR body_requested_at<?)')
+    .bind(now,article.id,retryBefore).run()
+  if(!claimed.meta.changes)return {error:'O resumo já está sendo preparado ou foi tentado recentemente',status:429}
+  const date=dayInBrazil()
+  await db.prepare('INSERT OR IGNORE INTO article_generation_quota(day,requested) VALUES (?,0)').bind(date).run()
+  const quota=await db.prepare('UPDATE article_generation_quota SET requested=requested+1 WHERE day=? AND requested<?').bind(date,DAILY_SUMMARY_LIMIT).run()
+  if(!quota.meta.changes){
+    await db.prepare('UPDATE articles SET body_requested_at=NULL WHERE id=? AND body_pt IS NULL').bind(article.id).run()
+    return {error:'O limite diário de novos resumos foi atingido',status:429}
+  }
+  try{
+    const body=await createOriginalReport(ai,article)
+    await db.prepare("UPDATE articles SET body_pt=?,body_rights='synthesis' WHERE id=? AND body_pt IS NULL").bind(body,article.id).run()
+    return {body}
+  }catch(error){
+    console.error('Falha ao elaborar resumo',article.id,error)
+    return {error:'Não foi possível preparar um resumo confiável com o texto disponível na fonte',status:422}
+  }
+}
+// One per hourly run leaves part of the daily quota for what readers actually open.
+async function summarizeNewest(db:D1Database,ai:Ai) {
+  const next=await db.prepare(`SELECT ${summaryColumns} FROM articles WHERE active=1 AND body_pt IS NULL AND body_requested_at IS NULL AND ${publicArticle()} ORDER BY published_at DESC LIMIT 1`).first<SummaryTarget>()
+  if(next)await summarize(db,ai,next)
+}
 
 app.use('/api/*', async(c,next)=> {
   await next()
@@ -104,30 +135,12 @@ app.get('/api/articles/:slug',async c=>{
   return item?c.json({item}):c.json(jsonError('Notícia não encontrada'),404)
 })
 app.post('/api/articles/:slug/read',async c=>{
-  const article=await c.env.DB.prepare(`SELECT id,COALESCE(title_pt,title) AS title,COALESCE(excerpt_pt,excerpt) AS excerpt,source_name,source_url,body_pt FROM articles WHERE slug=? AND active=1 AND ${publicArticle()}`)
-    .bind(c.req.param('slug')).first<{id:string;title:string;excerpt:string;source_name:string;source_url:string;body_pt:string|null}>()
+  const article=await c.env.DB.prepare(`SELECT ${summaryColumns},body_pt FROM articles WHERE slug=? AND active=1 AND ${publicArticle()}`)
+    .bind(c.req.param('slug')).first<SummaryTarget&{body_pt:string|null}>()
   if(!article)return c.json(jsonError('Notícia não encontrada'),404)
   if(article.body_pt)return c.json({body_pt:article.body_pt})
-  const now=new Date().toISOString()
-  const retryBefore=new Date(Date.now()-3_600_000).toISOString()
-  const claimed=await c.env.DB.prepare('UPDATE articles SET body_requested_at=? WHERE id=? AND body_pt IS NULL AND (body_requested_at IS NULL OR body_requested_at<?)')
-    .bind(now,article.id,retryBefore).run()
-  if(!claimed.meta.changes)return c.json(jsonError('A leitura completa já está sendo preparada ou foi tentada recentemente'),429)
-  const date=dayInBrazil()
-  await c.env.DB.prepare('INSERT OR IGNORE INTO article_generation_quota(day,requested) VALUES (?,0)').bind(date).run()
-  const quota=await c.env.DB.prepare('UPDATE article_generation_quota SET requested=requested+1 WHERE day=? AND requested<40').bind(date).run()
-  if(!quota.meta.changes){
-    await c.env.DB.prepare('UPDATE articles SET body_requested_at=NULL WHERE id=? AND body_pt IS NULL').bind(article.id).run()
-    return c.json(jsonError('O limite diário de novas leituras completas foi atingido'),429)
-  }
-  try{
-    const body=await createOriginalReport(c.env.AI,article)
-    await c.env.DB.prepare("UPDATE articles SET body_pt=?,body_rights='synthesis' WHERE id=? AND body_pt IS NULL").bind(body,article.id).run()
-    return c.json({body_pt:body,body_rights:'synthesis'})
-  }catch(error){
-    console.error('Falha ao elaborar matéria original',article.id,error)
-    return c.json(jsonError('Não foi possível elaborar uma matéria confiável com as informações disponíveis na fonte. O resumo permanece disponível.'),422)
-  }
+  const result=await summarize(c.env.DB,c.env.AI,article)
+  return 'body' in result?c.json({body_pt:result.body,body_rights:'synthesis'}):c.json(jsonError(result.error),result.status)
 })
 // Admin API: token stays server-side. Do not place it in the React bundle or public variables.
 app.use('/api/admin/*',async(c,next)=>{
@@ -208,5 +221,5 @@ app.onError((err,c)=>{console.error('API error',err);return c.json(jsonError('Fa
 
 export default {
   fetch:(request:Request,env:Env,ctx:ExecutionContext)=>app.fetch(request,env,ctx),
-  scheduled:async (_controller:ScheduledController,env:Env,ctx:ExecutionContext)=>{ ctx.waitUntil(syncAndRefreshEdition(env.DB,env.AI).then(r=>console.log('sync',r)).catch(err=>console.error('sync failed',err))) },
+  scheduled:async (_controller:ScheduledController,env:Env,ctx:ExecutionContext)=>{ ctx.waitUntil(syncAndRefreshEdition(env.DB,env.AI).then(async r=>{console.log('sync',r);await summarizeNewest(env.DB,env.AI)}).catch(err=>console.error('sync failed',err))) },
 } satisfies ExportedHandler<Env>

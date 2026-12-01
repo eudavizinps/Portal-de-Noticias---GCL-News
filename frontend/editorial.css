@@ -228,3 +228,4 @@ body,:root[data-theme='dark'] body{background:var(--bg)}
   .footer-top>div:first-child{grid-row:auto;grid-column:auto}
   .footer-top>div>span{width:100%}
 }
+.read-local p{margin:0}
