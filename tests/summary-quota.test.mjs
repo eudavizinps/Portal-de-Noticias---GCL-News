@@ -10,6 +10,9 @@ const {default:worker}=await import(`data:text/javascript;base64,${Buffer.from(b
 
 async function read(message){
   const previous=globalThis.fetch
+  const previousError=console.error
+  // O erro de IA e esperado neste teste; o stack do bundle gera megabytes no CI.
+  console.error=()=>{}
   globalThis.fetch=async()=>new Response(`<article><p>${'A empresa anunciou uma atualização do serviço. '.repeat(20)}</p></article>`,{headers:{'content-type':'text/html'}})
   const written=[]
   const DB={
@@ -20,7 +23,7 @@ async function read(message){
   try{
     const response=await worker.fetch(new Request('https://x/api/articles/noticia/read',{method:'POST'}),{DB,AI},{waitUntil(){},passThroughOnException(){}})
     return {status:response.status,written:written.join('\n')}
-  }finally{globalThis.fetch=previous}
+  }finally{globalThis.fetch=previous;console.error=previousError}
 }
 
 test('cota de IA esgotada devolve a vaga e libera a notícia',async()=>{
