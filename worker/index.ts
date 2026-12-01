@@ -51,6 +51,14 @@ async function summarize(db:D1Database,ai:Ai,article:SummaryTarget):Promise<{bod
     return {body}
   }catch(error){
     console.error('Falha ao elaborar resumo',article.id,error)
+    // 4006: the free AI allocation ran out. Nothing was tried, so give back the quota slot and the lock.
+    if(/\b4006\b/.test(String(error))){
+      await db.batch([
+        db.prepare('UPDATE article_generation_quota SET requested=requested-1 WHERE day=? AND requested>0').bind(date),
+        db.prepare('UPDATE articles SET body_requested_at=NULL WHERE id=? AND body_pt IS NULL').bind(article.id),
+      ])
+      return {error:'A cota diária de inteligência artificial acabou',status:429}
+    }
     return {error:'Não foi possível preparar um resumo confiável com o texto disponível na fonte',status:422}
   }
 }
